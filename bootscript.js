@@ -14,7 +14,7 @@ function init_board_mosaics(){
         if (isWhite){
             field.style.backgroundColor = "rgb(255, 255, 255)";
         }else{
-            field.style.backgroundColor = "rgb(98, 170, 108)";
+            field.style.backgroundColor = "rgb(85, 167, 96)";
         }
         
         
@@ -67,12 +67,18 @@ function showPossibleMovements(possibleMoves, game, figureImage){
                     if (game.isCheck()){
                         alert("You won (checkmate)")
                     }else{
-                        alert("draw nga")
+                        alert("draw")
                     }
                 }
                 moveFigures(engineMoves)
+                if (game.getGameLegalPossibleMovements().length == 0){
+                    if (game.isCheck()){
+                        alert("You lost (checkmate)")
+                    }else{
+                        alert("draw")
+                    }
+                }
             })
-            
         })
         document.getElementById("board").appendChild(possibleMoveDiv)
     }
@@ -86,12 +92,15 @@ function moveFigures(map){
                 el.remove()
             }
         });
+        if (key != null){
         document.querySelectorAll("#board .figure").forEach(el => {
             if (Number(el.style.gridArea.split("/")[1]-1) == key.x &&
                 Number(el.style.gridArea.split("/")[0]-1) == key.y){
                 el.style.gridArea = (value.y +1).toString() + "/" + (value.x +1).toString()
             }
         });
+        }
+        
     })
 }
 function executeAsync(func) {

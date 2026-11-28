@@ -3,6 +3,8 @@ class Game{
         this.fields = fields;
         this.playersTurn = playersTurn;
         this.playerIsWhite = playerIsWhite;
+        this.gameIsCheck = false;
+        this.enpassantFields = []
     }
     static createDefaultPosition(){
         let fields = [];
@@ -58,25 +60,21 @@ class Game{
     }
 
     // all possible moves for one figure including some illegal ones, which get sorted out in getLegalPossibleMovements
-    getPossibleMovements(position){
+    getPossibleMovements(position, gameIsCheck){
         let vecs = [];
         let figure = this.fields[position.y][position.x]
         if (figure == null) return [];
         switch (figure.type){
             case "pawn":
                 let straightMovement = []
-                
                 if (figure.isWhite){
                     straightMovement.push(new Vec2d(0, -1));
-                }else{
-                    straightMovement.push(new Vec2d(0, 1));
-                }
-                if (figure.isWhite){
-                    if (position.y == 6){
+                    if (position.y == 6 && this.getFigureAt(position.add(straightMovement[0])) == null){
                         straightMovement.push(new Vec2d(0, -2))
                     }
                 }else{
-                    if (position.y == 1){
+                    straightMovement.push(new Vec2d(0, 1));
+                    if (position.y == 1 && this.getFigureAt(position.add(straightMovement[0])) == null){
                         straightMovement.push(new Vec2d(0, 2))
                     }
                 }
@@ -96,6 +94,12 @@ class Game{
                         if (targetFigure.isWhite != figure.isWhite){
                             vecs.push(vec);
                         }
+                    }else{
+                        for (let enpassant of this.enpassantFields){
+                            if (enpassant.x == vec.x + position.x && enpassant.y == vec.y + position.y){
+                                vecs.push(vec);
+                            }
+                        }
                     }
                 }
                 break
@@ -103,7 +107,7 @@ class Game{
                 vecs = [new Vec2d(0, 1), new Vec2d(1, 1), new Vec2d(1, 0), new Vec2d(1, -1), 
                     new Vec2d(0, -1), new Vec2d(-1, -1), new Vec2d(-1, 0), new Vec2d(-1, 1)];
                 // castling movement rules
-                if (!figure.hasMoved){
+                if (!figure.hasMoved && !gameIsCheck){
                     let left = true;
                     for (let i = 1; i <4; i++){
                         if (this.fields[position.y][position.x-i] != null){
@@ -179,12 +183,32 @@ class Game{
 
         let movements = this.getPossibleMovements(position);
 
-        return movements.filter((vec) => {
+        let filteredMovements = movements.filter((vec) => {
             let gameClone = this.clone();
             gameClone.moveFigure(position, vec);
             gameClone.playersTurn = !gameClone.playersTurn;
             return !gameClone.isCheck();
         });
+        if (figure.type === "king"){
+            let right, left = false;
+            for (let vec of filteredMovements){
+                if (vec.x -position.x == 1 && vec.y ==position.y){
+                    right = true
+                }else if(vec.x -position.x == -1 && vec.y ==position.y){
+                    left = true
+                }
+            }
+            return filteredMovements.filter((vec) =>{
+                if ((vec.x - position.x) == 2 ){
+                    return right;
+                }
+                if ((vec.x - position.x) == -2){
+                    return left;
+                }
+                return true;
+            })
+        }
+        return filteredMovements
     }
 
     // all moves from the side who has the turn (without legal verify)
@@ -214,14 +238,12 @@ class Game{
         if (!fromPos.isOnBoard() || !toPos.isOnBoard() || !fromPos){
             return
         }
-
+        this.enpassantFields = []
         let figure = this.getFigureAt(fromPos);
         if (figure != null){
             figure.hasMoved = true
             let movement = new Map()
             if (figure.type == "king" && Math.abs(toPos.x-fromPos.x) == 2){
-                this.fields[toPos.y][toPos.x] = figure;
-                this.fields[fromPos.y][fromPos.x] = null;
                 if (toPos.x == 2){
                     this.fields[fromPos.y][3] = this.fields[fromPos.y][0];
                     this.fields[fromPos.y][0] = null;
@@ -230,6 +252,17 @@ class Game{
                     this.fields[fromPos.y][5] = this.fields[fromPos.y][7];
                     this.fields[fromPos.y][7] = null;
                     movement.set(new Vec2d(7, fromPos.y), new Vec2d(5, fromPos.y))
+                }
+            }else if (figure.type == "pawn"){
+                if (toPos.x != fromPos.x && this.fields[toPos.y][toPos.x] == null){
+                    // remove figure (enpassant)
+                    this.fields[fromPos.y][toPos.x] = null;
+                    movement.set(null, new Vec2d(toPos.x, fromPos.y))
+                }
+                if (toPos.y -fromPos.y == 2){
+                    this.enpassantFields.push(new Vec2d(fromPos.x, fromPos.y+1));
+                }else if(toPos.y -fromPos.y == -2){
+                    this.enpassantFields.push(new Vec2d(fromPos.x, fromPos.y-1));
                 }
             }
             this.fields[toPos.y][toPos.x] = figure;
@@ -246,8 +279,8 @@ class Game{
             Math.floor(Math.random() * allMoves.length)
         ];
         console.log(allMoves.length)
-        this.moveFigure(randomMove.from, randomMove.to);
-        return randomMove
+        
+        return this.moveFigure(randomMove.from, randomMove.to);
     }
     getGameLegalPossibleMovements(){
         let allMoves = [];
@@ -335,6 +368,7 @@ class Game{
         }
     }
     getEngineScore(){
+        // TODO: Make more efficient by using class attribute
         const values = new Map();
         values.set("pawn", 1)
         values.set("knight", 3)
@@ -361,7 +395,6 @@ class Game{
         }else{
             return whiteValues - blackValues;
         }
-        
     }
     clone(){
         const clonedData = structuredClone(this);
@@ -381,10 +414,11 @@ class Game{
             if (figure == null) continue;
 
             if (figure.type == "king" && figure.isWhite == whitesTurn){
+                this.gameIsCheck = true;
                 return true;
             }
         }
-
+        this.gameIsCheck = false;
         return false;
     }
 }
