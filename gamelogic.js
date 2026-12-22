@@ -351,7 +351,7 @@ class Game{
                     break;
                 }
             }
-            return bestScore;
+            return bestScore + Math.random()-0.5;
         } else {
             let worstScore = Infinity;
             for (let move of possibleMoves) {
@@ -364,7 +364,7 @@ class Game{
                     break;
                 }
             }
-            return worstScore;
+            return worstScore + Math.random()-0.5;
         }
     }
     getEngineScore(){
